@@ -1,0 +1,385 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DealKhoj - Best Deals</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f7fb;color:#172033}
+header{background:#101d40;color:white;padding:20px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.logo{font-size:25px;font-weight:bold}
+header button{background:#2563eb;color:white;border:0;padding:10px 14px;border-radius:8px}
+.hero{text-align:center;padding:35px 15px;background:linear-gradient(120deg,#172554,#2563eb);color:white}
+.hero h1{font-size:30px;margin:5px}
+.hero p{color:#dbeafe}
+.search{padding:20px 5%;text-align:center}
+input,select,textarea{width:100%;padding:12px;margin:7px 0;border:1px solid #ccd2df;border-radius:8px;font-size:15px}
+.search input{max-width:600px}
+.categories{text-align:center;padding:0 10px 20px}
+.categories button{margin:4px;padding:9px 15px;border:0;border-radius:20px;background:#dbeafe;color:#1e40af}
+h2{text-align:center}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:15px;padding:15px 5% 35px}
+.card{background:white;padding:12px;border-radius:13px;box-shadow:0 3px 12px #0001}
+.card img{width:100%;height:155px;object-fit:contain;background:#f8fafc;border-radius:8px}
+.card h3{font-size:16px;min-height:35px}
+.price{color:#15803d;font-size:19px;font-weight:bold}
+.old{color:#888;text-decoration:line-through;font-size:13px;margin-left:5px}
+.buy{width:100%;background:#2563eb;color:white;padding:12px;border:0;border-radius:8px;margin-top:10px;font-weight:bold}
+.panel{display:none;background:white;margin:20px auto;padding:18px;border-radius:13px;max-width:700px;box-shadow:0 3px 15px #0001}
+.panel h2{text-align:left}
+.btn{padding:12px;border:0;border-radius:8px;background:#2563eb;color:white;margin:5px 0;cursor:pointer}
+.danger{background:#dc2626}
+.green{background:#15803d}
+.secondary{background:#64748b}
+.adminItem{padding:12px;border-bottom:1px solid #ddd}
+footer{text-align:center;background:#101d40;color:white;padding:25px 12px;line-height:1.8}
+.small{font-size:12px;color:#64748b}
+#status{text-align:center;padding:10px;color:#b91c1c}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo">🛍️ DealKhoj</div>
+<button onclick="openLogin()">Admin Login</button>
+</header>
+
+<section class="hero">
+<h1>Find The Best Deals 🔥</h1>
+<p>Best Deals • Smart Shopping • Save More</p>
+</section>
+
+<div class="search">
+<input id="search" placeholder="🔍 Search products..." oninput="renderProducts()">
+</div>
+
+<div class="categories" id="categories">
+<button onclick="setCategory('All')">All Deals</button>
+<button onclick="setCategory('Mobile')">Mobiles</button>
+<button onclick="setCategory('Electronics')">Electronics</button>
+<button onclick="setCategory('Accessories')">Accessories</button>
+</div>
+
+<h2>🔥 Today's Best Deals</h2>
+<div id="status">Loading deals...</div>
+<div class="products" id="products"></div>
+
+<!-- LOGIN PANEL -->
+<section class="panel" id="loginPanel">
+<h2>🔐 Admin Login</h2>
+<input type="email" id="email" placeholder="Admin Email">
+<input type="password" id="password" placeholder="Password">
+<button class="btn" onclick="login()">Login</button>
+<button class="btn secondary" onclick="closePanels()">Cancel</button>
+<p id="loginMessage"></p>
+</section>
+
+<!-- ADMIN PANEL -->
+<section class="panel" id="adminPanel">
+<h2>⚙️ DealKhoj Admin Panel</h2>
+<p>Welcome, Admin!</p>
+<button class="btn danger" onclick="logout()">Logout</button>
+<hr>
+
+<h3 id="formTitle">➕ Add New Product</h3>
+<input id="pname" placeholder="Product Name">
+<textarea id="pdescription" placeholder="Product Description"></textarea>
+<input id="pprice" type="number" step="0.01" placeholder="Current Price">
+<input id="poldprice" type="number" step="0.01" placeholder="Original Price">
+<input id="pimage" placeholder="Product Image URL">
+<input id="plink" placeholder="Affiliate Link">
+<select id="pcategory">
+<option value="Mobile">Mobile</option>
+<option value="Electronics">Electronics</option>
+<option value="Accessories">Accessories</option>
+<option value="Other">Other</option>
+</select>
+
+<button class="btn green" onclick="saveProduct()">Save Product</button>
+<button class="btn secondary" onclick="resetForm()">Clear Form</button>
+<p id="adminMessage"></p>
+
+<hr>
+<h3>📦 Manage Products</h3>
+<div id="adminProducts">Loading...</div>
+</section>
+
+<footer>
+<h2>DealKhoj 🛍️</h2>
+<p>Find the best deals in one place.</p>
+<p>Affiliate Disclosure: We may earn commission from qualifying purchases.</p>
+<p>© 2026 DealKhoj</p>
+</footer>
+
+<script>
+const SUPABASE_URL = "https://rebhcycbtxkmexfixtvk.supabase.co";
+const SUPABASE_KEY = "sb_publishable_hmhdKpC4IVjCKNsUK33v4w_gQ3zVMKR";
+
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let allProducts = [];
+let selectedCategory = "All";
+let editingId = null;
+let isAdmin = false;
+
+function el(id){
+ return document.getElementById(id);
+}
+
+function escapeHTML(value){
+ return String(value ?? "").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+function openLogin(){
+ closePanels();
+ el("loginPanel").style.display="block";
+ el("loginPanel").scrollIntoView({behavior:"smooth"});
+}
+
+function closePanels(){
+ el("loginPanel").style.display="none";
+ el("adminPanel").style.display="none";
+}
+
+function setCategory(category){
+ selectedCategory=category;
+ renderProducts();
+}
+
+async function loadProducts(){
+ el("status").textContent="Loading deals...";
+ const {data,error}=await db.from("products")
+ .select("*")
+ .eq("is_published",true)
+ .order("created_at",{ascending:false});
+
+ if(error){
+  el("status").textContent="Unable to load deals. Please try again.";
+  console.error(error);
+  return;
+ }
+ allProducts=data||[];
+ el("status").textContent=allProducts.length?"":"No deals available yet.";
+ renderProducts();
+}
+
+function renderProducts(){
+ const query=el("search").value.toLowerCase();
+ const filtered=allProducts.filter(p=>
+ (selectedCategory==="All" || p.category===selectedCategory) &&
+ (p.name||"").toLowerCase().includes(query)
+ );
+
+ el("products").innerHTML=filtered.map(p=>`
+ <article class="card">
+ <img src="${escapeHTML(p.image_url||"https://placehold.co/300x200?text=DealKhoj")}" alt="${escapeHTML(p.name)}" onerror="this.src='https://placehold.co/300x200?text=Product'">
+ <h3>${escapeHTML(p.name)}</h3>
+ <p>${escapeHTML(p.description||"")}</p>
+ <span class="price">₹${Number(p.price).toLocaleString("en-IN")}</span>
+ ${p.original_price?`<span class="old">₹${Number(p.original_price).toLocaleString("en-IN")}</span>`:""}
+ <button class="buy" onclick="buyProduct('${p.id}')">View Deal →</button>
+ </article>
+ `).join("");
+}
+
+function buyProduct(id){
+ const p=allProducts.find(x=>String(x.id)===String(id));
+ if(!p || !p.affiliate_url){
+  alert("Shopping link is not available yet.");
+  return;
+ }
+ if(!/^https?:\/\//i.test(p.affiliate_url)){
+  alert("Invalid shopping link.");
+  return;
+ }
+ window.open(p.affiliate_url,"_blank","noopener");
+}
+
+async function login(){
+ const email=el("email").value.trim();
+ const password=el("password").value;
+ el("loginMessage").textContent="Checking account...";
+
+ const {data,error}=await db.auth.signInWithPassword({email,password});
+ if(error){
+  el("loginMessage").textContent="Login failed. Check your email and password.";
+  return;
+ }
+
+ const {data:role,error:roleError}=await db
+ .from("user_roles")
+ .select("role")
+ .eq("user_id",data.user.id)
+ .maybeSingle();
+
+ if(roleError || !role || role.role!=="admin"){
+  await db.auth.signOut();
+  el("loginMessage").textContent="This account is not an administrator.";
+  return;
+ }
+
+ isAdmin=true;
+ el("loginPanel").style.display="none";
+ el("adminPanel").style.display="block";
+ el("loginMessage").textContent="";
+ await loadAdminProducts();
+ el("adminPanel").scrollIntoView({behavior:"smooth"});
+}
+
+async function logout(){
+ await db.auth.signOut();
+ isAdmin=false;
+ closePanels();
+ resetForm();
+ alert("Logged out successfully.");
+}
+
+function resetForm(){
+ editingId=null;
+ el("pname").value="";
+ el("pdescription").value="";
+ el("pprice").value="";
+ el("poldprice").value="";
+ el("pimage").value="";
+ el("plink").value="";
+ el("pcategory").value="Mobile";
+ el("formTitle").textContent="➕ Add New Product";
+}
+
+async function saveProduct(){
+ if(!isAdmin){alert("Admin login required.");return;}
+
+ const name=el("pname").value.trim();
+ const price=Number(el("pprice").value);
+ const original=el("poldprice").value;
+ const image=el("pimage").value.trim();
+ const link=el("plink").value.trim();
+
+ if(!name || !price || price<=0){
+  el("adminMessage").textContent="Enter a product name and valid price.";
+  return;
+ }
+
+ if(!/^https?:\/\//i.test(image)){
+  el("adminMessage").textContent="Enter a valid image URL.";
+  return;
+ }
+
+ if(!/^https?:\/\//i.test(link)){
+  el("adminMessage").textContent="Enter a valid affiliate URL.";
+  return;
+ }
+
+ const product={
+  name,
+  description:el("pdescription").value.trim(),
+  price,
+  original_price:original?Number(original):null,
+  image_url:image,
+  affiliate_url:link,
+  category:el("pcategory").value,
+  is_published:true
+ };
+
+ let result;
+ if(editingId){
+  result=await db.from("products").update(product).eq("id",editingId);
+ }else{
+  result=await db.from("products").insert(product);
+ }
+
+ if(result.error){
+  el("adminMessage").textContent="Error: "+result.error.message;
+  return;
+ }
+
+ el("adminMessage").textContent="Product saved successfully!";
+ resetForm();
+ await loadProducts();
+ await loadAdminProducts();
+}
+
+async function loadAdminProducts(){
+ if(!isAdmin)return;
+
+ const {data,error}=await db.from("products")
+ .select("*").order("created_at",{ascending:false});
+
+ if(error){
+  el("adminProducts").textContent="Unable to load products.";
+  return;
+ }
+
+ el("adminProducts").innerHTML=(data||[]).map(p=>`
+ <div class="adminItem">
+ <strong>${escapeHTML(p.name)}</strong>
+ <p>₹${Number(p.price).toLocaleString("en-IN")} · ${escapeHTML(p.category||"Other")}</p>
+ <p>${p.is_published?"Published":"Hidden"}</p>
+ <button class="btn" onclick="editProduct('${p.id}')">Edit</button>
+ <button class="btn danger" onclick="deleteProduct('${p.id}')">Delete</button>
+ <button class="btn secondary" onclick="togglePublish('${p.id}',${!p.is_published})">${p.is_published?"Hide":"Publish"}</button>
+ </div>
+ `).join("") || "No products added yet.";
+}
+
+async function editProduct(id){
+ if(!isAdmin)return;
+ const {data,error}=await db.from("products").select("*").eq("id",id).single();
+ if(error){alert("Unable to open product.");return;}
+
+ editingId=data.id;
+ el("pname").value=data.name||"";
+ el("pdescription").value=data.description||"";
+ el("pprice").value=data.price||"";
+ el("poldprice").value=data.original_price||"";
+ el("pimage").value=data.image_url||"";
+ el("plink").value=data.affiliate_url||"";
+ el("pcategory").value=data.category||"Mobile";
+ el("formTitle").textContent="✏️ Edit Product";
+ el("adminPanel").scrollIntoView({behavior:"smooth"});
+}
+
+async function deleteProduct(id){
+ if(!isAdmin)return;
+ if(!confirm("Are you sure you want to delete this product?"))return;
+ const {error}=await db.from("products").delete().eq("id",id);
+ if(error){alert("Delete failed: "+error.message);return;}
+ await loadProducts();
+ await loadAdminProducts();
+}
+
+async function togglePublish(id,publish){
+ if(!isAdmin)return;
+ const {error}=await db.from("products")
+ .update({is_published:publish}).eq("id",id);
+ if(error){alert("Update failed: "+error.message);return;}
+ await loadProducts();
+ await loadAdminProducts();
+}
+
+async function checkSession(){
+ const {data}=await db.auth.getSession();
+ if(!data.session)return;
+
+ const {data:role}=await db.from("user_roles")
+ .select("role")
+ .eq("user_id",data.session.user.id)
+ .maybeSingle();
+
+ if(role?.role==="admin"){
+  isAdmin=true;
+  el("adminPanel").style.display="block";
+  await loadAdminProducts();
+ }
+}
+
+loadProducts();
+checkSession();
+</script>
+</body>
+</html>
